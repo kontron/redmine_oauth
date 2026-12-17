@@ -35,6 +35,44 @@ class SudoModeControllerPatchTest < RedmineOAuth::Test::IntegrationTest
     end
   end
 
+  def test_reauthentication_for_xhr
+    log_user_via_oauth 'jsmith'
+    expire_sudo_mode!
+    assert_no_difference 'Member.count' do
+      post '/projects/ecookbook/memberships', params: { membership: { role_ids: [1], user_id: 7 } }, xhr: true
+    end
+    assert_response :success
+    assert_equal 'text/javascript', response.media_type
+    reauth_url = JSON.parse(response.body[/\Awindow\.location\.href = (".+");\z/, 1])
+    assert_match(%r{\A/oauth\?}, reauth_url)
+    assert_equal({ 'membership' => { 'role_ids' => ['1'], 'user_id' => '7' } },
+                 session[:oauth_sudo_mode][:params].except('project_id'))
+    assert_equal :post, session[:oauth_sudo_mode][:options][:method]
+
+    get reauth_url
+    assert_redirected_to(%r{^https://example\.com/sso/})
+    stub_oauth_token 'jsmith'
+    get "/oauth2callback?state=#{oauth_state}&code=unused"
+    assert_response :success
+    assert session[:oauth_sudo_mode_ok]
+    assert_select 'form[action=?][method=post]', 'http://www.example.com/projects/ecookbook/memberships' do
+      assert_select 'input[name=?][value=?]', 'membership[user_id]', '7'
+    end
+
+    assert_difference 'Member.count' do
+      post '/projects/ecookbook/memberships', params: { membership: { role_ids: [1], user_id: 7 } }
+    end
+    assert_redirected_to '/projects/ecookbook/settings/members'
+  end
+
+  def test_reauthentication_for_xhr_ignores_format
+    log_user_via_oauth 'jsmith'
+    expire_sudo_mode!
+    post '/projects/ecookbook/memberships.js', params: { membership: { role_ids: [1], user_id: 7 } }, xhr: true
+    assert_response :success
+    assert_not session[:oauth_sudo_mode][:params].key?('format')
+  end
+
   def test_reauthentication
     log_user_via_oauth 'jsmith'
     expire_sudo_mode!
