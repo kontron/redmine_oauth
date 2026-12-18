@@ -52,9 +52,7 @@ class OauthProvider < ApplicationRecord
   def self.decode_role_value(value)
     decoded = value.to_s.gsub(/%([0-9A-Fa-f]{2})/) { [Regexp.last_match(1).to_i(16)].pack('C') }
     decoded.force_encoding(Encoding::UTF_8)
-    unless decoded.valid_encoding?
-      decoded = decoded.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
-    end
+    decoded = decoded.encode(Encoding::UTF_8, invalid: :replace, undef: :replace) unless decoded.valid_encoding?
     decoded
   end
 
@@ -65,7 +63,7 @@ class OauthProvider < ApplicationRecord
 
   # Same comparison Redmine uses for Group.named and lastname uniqueness: strip, then case-insensitive.
   def self.group_name_key(value)
-    decode_role_value(value).strip.downcase
+    value.to_s.strip.downcase
   end
 
   def login_role_values
@@ -93,11 +91,11 @@ class OauthProvider < ApplicationRecord
   end
 
   def matching_groups(role_names)
-    wanted = Array(role_names).filter_map { |name| self.class.decode_role_value(name).strip.presence }.uniq
+    wanted = Array(role_names).filter_map { |name| name.to_s.strip.presence }.uniq
     return [] if wanted.blank?
 
-    # Claims may be percent-encoded; stored group names are not. Decode here, then use the same
-    # LOWER() comparison as Redmine's Group.named / lastname uniqueness.
+    # Values are decoded once by extract_roles / parse_role_list. LOWER() matches
+    # Redmine's Group.named and lastname uniqueness.
     Group.givable.where("LOWER(lastname) IN (#{wanted.map { 'LOWER(?)' }.join(', ')})", *wanted).to_a
   end
 
@@ -111,7 +109,7 @@ class OauthProvider < ApplicationRecord
   # Existing groups always, missing ones only when create_missing_groups is on.
   # group_exclude_list blocks creation only; an already existing excluded group is still assigned.
   def sync_groups(role_names)
-    wanted = Array(role_names).filter_map { |name| self.class.decode_role_value(name).strip.presence }.uniq
+    wanted = Array(role_names).filter_map { |name| name.to_s.strip.presence }.uniq
     groups = matching_groups(wanted)
     return groups unless create_missing_groups_enabled?
 
@@ -172,7 +170,9 @@ class OauthProvider < ApplicationRecord
     self.enable_group_roles = params['enable_group_roles']
     self.login_role_name = params['login_role_name'] if has_attribute?(:login_role_name)
     self.admin_role_name = params['admin_role_name'] if has_attribute?(:admin_role_name)
-    self.create_missing_groups = params['create_missing_groups'] if has_attribute?(:create_missing_groups)
+    if has_attribute?(:create_missing_groups)
+      self.create_missing_groups = ActiveModel::Type::Boolean.new.cast(params['create_missing_groups']) || false
+    end
     self.group_exclude_list = params['group_exclude_list'] if has_attribute?(:group_exclude_list)
     self.oauth_version = params['oauth_version']
     self.identify_user_by = params['identify_user_by']
@@ -198,8 +198,9 @@ class OauthProvider < ApplicationRecord
   end
 
   def create_group_for_role(name)
-    name = self.class.decode_role_value(name).strip
+    name = name.to_s.strip
     return if name.blank?
+
     if name.length > GROUP_NAME_MAX_LENGTH
       Rails.logger.info("OAuth skipped group longer than #{GROUP_NAME_MAX_LENGTH}: #{name}")
       return

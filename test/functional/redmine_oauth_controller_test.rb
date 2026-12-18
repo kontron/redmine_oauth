@@ -203,9 +203,11 @@ class RedmineOauthControllerTest < RedmineOAuth::Test::IntegrationTest
     assert_equal [], roles - @oauth_provider.reserved_role_values
   end
 
-  def test_matching_groups_decodes_both_sides
+  def test_matching_groups_uses_values_decoded_at_ingestion
     group = Group.create!(lastname: 'dev team')
-    matched = @oauth_provider.matching_groups(['dev%20team', 'missing'])
+    @oauth_provider.validate_user_roles = 'roles'
+    roles = @oauth_provider.extract_roles('roles.0' => 'dev%20team', 'roles.1' => 'missing')
+    matched = @oauth_provider.matching_groups(roles)
     assert_equal [group.id], matched.map(&:id)
   ensure
     group&.destroy
@@ -213,7 +215,7 @@ class RedmineOauthControllerTest < RedmineOAuth::Test::IntegrationTest
 
   def test_matching_groups_strips_and_ignores_case
     group = Group.create!(lastname: 'Dev Team')
-    matched = @oauth_provider.matching_groups(['  dev%20team  '])
+    matched = @oauth_provider.matching_groups(['  dev team  '])
     assert_equal [group.id], matched.map(&:id)
   ensure
     group&.destroy
@@ -244,7 +246,7 @@ class RedmineOauthControllerTest < RedmineOAuth::Test::IntegrationTest
     existing = Group.create!(lastname: 'already here')
     created = nil
     assert_difference 'Group.count', +1 do
-      matched = @oauth_provider.sync_groups(['new faculty', 'keep out', 'already%20here'])
+      matched = @oauth_provider.sync_groups(['new faculty', 'keep out', 'already here'])
       assert_includes matched.map(&:lastname), 'new faculty'
       assert_includes matched.map(&:id), existing.id
       assert_not_includes matched.map(&:lastname), 'keep out'
@@ -262,5 +264,33 @@ class RedmineOauthControllerTest < RedmineOAuth::Test::IntegrationTest
       assert_empty @oauth_provider.sync_groups([long_name])
     end
   end
-end
 
+  def test_percent_encoded_claim_is_decoded_once
+    assert_equal '100%20team', OauthProvider.decode_role_value('100%2520team')
+    assert_equal '100%20team', OauthProvider.group_name_key('100%20team')
+
+    @oauth_provider.validate_user_roles = 'roles'
+    @oauth_provider.login_role_name = 'user'
+    @oauth_provider.admin_role_name = 'admin'
+    @oauth_provider.create_missing_groups = true
+    @oauth_provider.group_exclude_list = '100%2520team'
+    roles = @oauth_provider.extract_roles('roles.0' => '100%2520team')
+    assert_equal ['100%20team'], roles
+    assert_no_difference 'Group.count' do
+      assert_empty @oauth_provider.sync_groups(@oauth_provider.group_role_names(roles))
+    end
+
+    @oauth_provider.group_exclude_list = ''
+    created = nil
+    assert_difference 'Group.count', +1 do
+      matched = @oauth_provider.sync_groups(roles)
+      assert_equal ['100%20team'], matched.map(&:lastname)
+      created = matched.first
+    end
+    assert_equal [created.id], @oauth_provider.matching_groups(['100%20team']).map(&:id)
+    assert_empty @oauth_provider.matching_groups(['100%2520team'])
+    assert_empty @oauth_provider.matching_groups(['100 team'])
+  ensure
+    created&.destroy
+  end
+end
