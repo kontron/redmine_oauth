@@ -19,6 +19,8 @@
 
 # OauthProvider model class
 class OauthProvider < ApplicationRecord
+  has_many :oauth_identities, dependent: :delete_all
+
   validates :oauth_name, presence: true
   validates :site, format: { without: /\.ru\b/ }, length: { maximum: 256 }
   validates :client_id, presence: true, length: { maximum: 256 }
@@ -39,14 +41,51 @@ class OauthProvider < ApplicationRecord
   validates :validate_user_roles, length: { maximum: 40 }
   validates :url_parameters, length: { maximum: 128 }, if: proc { has_attribute?(:url_parameters) }
   validates :button_text, length: { maximum: 40 }, if: proc { has_attribute?(:button_text) }
+  validates :button_color, format: { with: /\A#\h{6}\z/ }, allow_blank: true
+
+  # Providers sending the OIDC 'email_verified' claim
+  EMAIL_VERIFIED_CLAIM_PROVIDERS = %w[Google Keycloak Okta Custom].freeze
+
+  EMAIL_VERIFICATION_POLICIES = %w[require_verified reject_unverified allow_linked_uid allow_managed_login].freeze
+  MANAGED_LOGIN_PROVIDERS = %w[Keycloak].freeze
+  UID_NAMESPACE_ATTRIBUTES = %i[oauth_name site tenant_id client_id
+                                custom_auth_endpoint custom_token_endpoint custom_profile_endpoint].freeze
+
+  # The historical provider import runs before this column exists.
+  validates :email_verification_policy, inclusion: { in: EMAIL_VERIFICATION_POLICIES },
+                                        if: :email_verification_policy_column?
+  validate :validate_restricted_email_policy, if: :email_verification_policy_column?
+  validate :validate_uid_namespace, on: :update, if: :email_verification_policy_column?
+  after_save :reset_other_imap_providers, if: -> { imap? && email_verification_policy_column? }
+
+  # HTML tags allowed in the login button's text
+  BUTTON_TEXT_TAGS = %w[b i u em strong span br].freeze
+
+  scope :sorted, -> { order(:position) }
+
+  # Preserve readable login text on administrator-configured brand colors.
+  def button_font_color
+    color = button_color.to_s.delete_prefix('#')
+    return 'currentColor' unless color.match?(/\A[0-9a-f]{6}\z/i)
+
+    red, green, blue = color.scan(/../).map { |component| component.hex / 255.0 }
+    luminance = (0.2126 * red) + (0.7152 * green) + (0.0722 * blue)
+    luminance > 0.5 ? '#000000' : '#FFFFFF'
+  end
+
+  # Login button's text, HTML formatting restricted to BUTTON_TEXT_TAGS
+  def button_label
+    text = button_text.presence ||
+           ::I18n.t(:oauth_login_via, oauth: ERB::Util.html_escape(custom_name.presence || oauth_name))
+    ActionController::Base.helpers.sanitize text, tags: BUTTON_TEXT_TAGS, attributes: %w[class]
+  end
+
   validate :validate_role_name_lists, if: proc { has_attribute?(:login_role_name) }
 
   ROLE_VALUE_MAX_LENGTH = 1024
   GROUP_NAME_MAX_LENGTH = 255
   DEFAULT_LOGIN_ROLE = 'user'
   DEFAULT_ADMIN_ROLE = 'admin'
-
-  scope :sorted, -> { order(:position) }
 
   # Percent-decode a claim or setting value. '+' is left alone (URN-safe).
   def self.decode_role_value(value)
@@ -84,7 +123,7 @@ class OauthProvider < ApplicationRecord
     key = validate_user_roles.to_s.strip
     return [] if key.blank?
 
-    pattern = /^#{Regexp.escape(key)}(\.\d+)?$/
+    pattern = /\A#{Regexp.escape(key)}(\.\d+)?\z/
     Array(user_info).each_with_object([]) do |(k, v), acc|
       acc << self.class.decode_role_value(v) if k.to_s.match?(pattern)
     end
@@ -151,7 +190,10 @@ class OauthProvider < ApplicationRecord
     self.oauth_name = params['oauth_name']
     self.site = params['site']
     self.client_id = params['client_id']
-    self.client_secret = Redmine::Ciphering.encrypt_text(params['client_secret'])
+    # The secret is not sent back to the edit form, a blank value keeps the current one
+    if new_record? || params['client_secret'].present?
+      self.client_secret = Redmine::Ciphering.encrypt_text(params['client_secret'])
+    end
     self.tenant_id = params['tenant_id']
     self.custom_name = params['custom_name']
     self.custom_auth_endpoint = params['custom_auth_endpoint']
@@ -176,14 +218,53 @@ class OauthProvider < ApplicationRecord
     self.group_exclude_list = params['group_exclude_list'] if has_attribute?(:group_exclude_list)
     self.oauth_version = params['oauth_version']
     self.identify_user_by = params['identify_user_by']
+    self.auto_link_user = params['auto_link_user'] if params.key?('auto_link_user')
+    self.email_verification_policy = params['email_verification_policy'] if params.key?('email_verification_policy')
     self.imap = params['imap']
     self.url_parameters = params['url_parameters']
     self.button_text = params['button_text']
-    # Reset IMAP by other providers
-    OauthProvider.where.not(id: id).where(imap: true).update(imap: false) if imap
+  end
+
+  def uid_namespace
+    UID_NAMESPACE_ATTRIBUTES.map { |attribute| self[attribute].presence }
   end
 
   private
+
+  def email_verification_policy_column?
+    has_attribute?(:email_verification_policy)
+  end
+
+  def validate_restricted_email_policy
+    case email_verification_policy
+    when 'allow_linked_uid'
+      return if identify_user_by == 'uid' && EMAIL_VERIFIED_CLAIM_PROVIDERS.include?(oauth_name)
+
+      errors.add(:email_verification_policy, :oauth_linked_uid_policy_requires_uid)
+    when 'allow_managed_login'
+      return if identify_user_by == 'login' && MANAGED_LOGIN_PROVIDERS.include?(oauth_name)
+
+      errors.add(:email_verification_policy, :oauth_managed_login_policy_requires_login)
+    end
+  end
+
+  def validate_uid_namespace
+    changed = UID_NAMESPACE_ATTRIBUTES.any? do |attribute|
+      before, after = attribute_change_to_be_saved(attribute)
+      before.presence != after.presence
+    end
+    return unless changed
+
+    if oauth_identities.exists?
+      errors.add(:base, :oauth_uid_namespace_changed)
+    elsif [email_verification_policy, attribute_in_database(:email_verification_policy)].include?('allow_managed_login')
+      errors.add(:base, :oauth_managed_login_namespace_changed)
+    end
+  end
+
+  def reset_other_imap_providers
+    OauthProvider.where.not(id: id).where(imap: true).update(imap: false)
+  end
 
   def validate_role_name_lists
     raws = [login_role_name, admin_role_name]

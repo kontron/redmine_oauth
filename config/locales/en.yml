@@ -20,13 +20,15 @@
 en:
   oauth_login_via: "Continue with <b>%{oauth}</b>"
   oauth_login_with: Login with OAuth
-  oauth_no_verified_email: No verified email provided, check your settings on OAuth provider site.
+  oauth_no_verified_email: "The OAuth provider did not return an email address. Check that your account on the provider has an email address that Redmine is allowed to read (e.g. a public email on GitHub)."
+  oauth_unverified_email: "The OAuth provider has not verified your email address. Verify it on the provider's site and try again."
   oauth_invalid_provider: Invalid OAuth provider
   oauth_none: None
   oauth_provider_info: OAuth provider.
   oauth_site_info: OAuth provider's authentication URL.
   oauth_client_id_info: Application (client) ID.
   oauth_client_secret_info: Application password.
+  oauth_client_secret_unchanged: "Leave blank to keep the current secret"
   oauth_tenant_id_info: Directory (tenant) ID.
   oauth_button_info: Colour, text and icon (Awesome font class) of the OAuth login button.
   oauth_button_color_enabled: Custom Color
@@ -74,6 +76,22 @@ en:
     When enabled, users will be redirected straight to the OAuth provider, entirely skipping the standard login page. 
     Though, you can force the standard login page by adding 'nosso' parameter into the login URL, e.g. '/login?nosso'.
   identify_user_by_info: Provider's field to identify the user in Redmine
+  oauth_identify_user_by_uid_info: "uid: the provider's immutable user ID (Azure AD: oid; GitHub, GitLab: id; others: sub). Not affected by email or login changes."
+  field_auto_link_user: "Link existing users by email"
+  oauth_auto_link_user_info: "If identifying users by uid, on the first OAuth login an existing user with the same email is linked automatically. Enable only if the provider verifies email addresses."
+  field_require_verified_email: "Require verified email"
+  field_email_verification_policy: "Email verification policy"
+  oauth_reject_unverified_email: "Reject explicitly unverified email"
+  oauth_allow_unverified_existing_account: "Allow sign-in without a verified email for existing accounts"
+  oauth_email_verification_policy_info: "Without a verified email, UID identification needs an existing link. For login identification, enable this only if Keycloak controls usernames and users cannot choose or change them. Do not derive usernames from email or reassign them while the previous Redmine account is active. An unverified address is not used to find, link, register, or update an account."
+  activerecord:
+    errors:
+      messages:
+        oauth_linked_uid_policy_requires_uid: "requires UID identification and a provider that supports email verification"
+        oauth_managed_login_policy_requires_login: "requires login identification and a Keycloak provider"
+        oauth_managed_login_namespace_changed: "Save changes to this provider's site, realm, client, or endpoints separately, with the unverified email exception disabled."
+        oauth_uid_namespace_changed: "This provider has linked UID accounts. Add a separate provider to change its site, realm, client, or endpoints."
+  oauth_no_uid: "The OAuth provider did not return the user ID (uid)."
 
   label_oauth_provider: OAuth provider
   label_oauth_providers: OAuth providers

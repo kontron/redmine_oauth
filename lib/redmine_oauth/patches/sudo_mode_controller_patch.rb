@@ -22,9 +22,6 @@ module RedmineOauth
     # SudoModeController patch
     module SudoModeControllerPatch
       def require_sudo_mode(*param_names)
-        # Skip the sudo mode during an AJAX call
-        return true if request.xhr?
-
         return true if Redmine::SudoMode.active?
 
         if session.delete(:oauth_sudo_mode_ok)
@@ -34,7 +31,12 @@ module RedmineOauth
 
         return true if Redmine::SudoMode.active?
 
+        oauth_provider_id = OauthProvider.where(id: session[:oauth_login]).pick(:id)
+        return super unless oauth_provider_id
+
         param_names = params.keys - %w[id action controller authenticity_token utf8] if param_names.blank?
+        # The request is reposted as a regular form after the re-authentication
+        param_names -= %w[format] if request.xhr?
         back_url = url_for(**params.slice(:controller, :action, :id, :project_id).to_unsafe_hash)
 
         session[:oauth_sudo_mode] = {
@@ -46,11 +48,13 @@ module RedmineOauth
           }
         }
 
-        oauth_provider_id = OauthProvider.where(id: session[:oauth_login]).pick(:id)
-        return super unless oauth_provider_id
-
         Rails.logger.info "Reauthenticating #{User.current.login} for sudo mode"
-        redirect_to oauth_path(back_url: back_url, oauth_provider: oauth_provider_id, reauth: true)
+        reauth_url = oauth_path(back_url: back_url, oauth_provider: oauth_provider_id, reauth: true)
+        if request.xhr?
+          render js: "window.location.href = #{reauth_url.to_json};"
+        else
+          redirect_to reauth_url
+        end
       end
     end
   end
