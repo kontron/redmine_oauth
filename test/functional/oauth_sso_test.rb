@@ -84,7 +84,8 @@ class OauthSsoTest < RedmineOAuth::Test::IntegrationTest
     AuthSourceOauth.bind!(@user)
     with_settings lost_password: '1' do
       post '/account/lost_password', params: { mail: @user.mail }
-      assert_equal I18n.t(:notice_can_t_change_password), flash[:error]
+      assert_redirected_to signin_path
+      assert_equal I18n.t(:notice_account_lost_email_sent), flash[:notice]
     end
     assert_not Token.exists?(user_id: @user.id, action: 'recovery')
   end
