@@ -240,19 +240,6 @@ class RedmineOauthController < AccountController
     uid.to_s
   end
 
-  # Find the user by their OAuth identity, optionally linking an existing user with the same email on the first login
-  def self.find_user_by_uid(uid, email, oauth_provider)
-    identity = OauthIdentity.find_by(oauth_provider_id: oauth_provider.id, uid: uid)
-    return identity.user if identity
-    return nil unless oauth_provider.auto_link_user?
-
-    user = User.joins(:email_addresses).where('LOWER(email_addresses.address) = ?', email.downcase).first
-    # The user is already linked with another identity of this provider
-    return nil if user && OauthIdentity.exists?(oauth_provider_id: oauth_provider.id, user_id: user.id)
-
-    user
-  end
-
   # Store the link between the user and their OAuth identity
   def self.link_identity(user, uid, oauth_provider)
     return if uid.blank?
@@ -278,12 +265,39 @@ class RedmineOauthController < AccountController
   def self.user_matches?(user, email, info, oauth_provider)
     case oauth_provider.identify_user_by
     when 'login'
-      user.login.casecmp?(get_login(info).to_s)
+      user.login.casecmp(get_login(info).to_s).zero?
     when 'uid'
-      OauthIdentity.exists?(oauth_provider_id: oauth_provider.id, uid: get_uid(info, oauth_provider), user_id: user.id)
+      OauthIdentity.exists? oauth_provider_id: oauth_provider.id, uid: get_uid(info, oauth_provider), user_id: user.id
     else
-      user.email_addresses.exists?(['LOWER(address) = ?', email.downcase])
+      user.email_addresses.any? { |e| e.address.casecmp(email).zero? }
     end
+  end
+
+  def self.find_oauth_user(email, login, uid, oauth_provider)
+    case oauth_provider.identify_user_by
+    when 'login'
+      user = User.where('LOWER(login) = ?', login.downcase).first
+      user && user.login.casecmp(login).zero? ? user : nil
+    when 'uid'
+      RedmineOauthController.find_user_by_uid uid, email, oauth_provider
+    else
+      user = User.joins(:email_addresses).where('LOWER(email_addresses.address) = ?', email.downcase).first
+      user&.email_addresses&.any? { |e| e.address.casecmp(email).zero? } ? user : nil
+    end
+  end
+
+  # Find the user by their OAuth identity, optionally linking an existing user with the same email on the first login
+  def self.find_user_by_uid(uid, email, oauth_provider)
+    identity = OauthIdentity.find_by(oauth_provider_id: oauth_provider.id, uid: uid)
+    return identity.user if identity
+    return nil unless oauth_provider.auto_link_user?
+
+    user = User.joins(:email_addresses).where('LOWER(email_addresses.address) = ?', email.downcase).first
+    user = nil unless user&.email_addresses&.any? { |e| e.address.casecmp(email).zero? }
+    # The user is already linked with another identity of this provider
+    return nil if user && OauthIdentity.exists?(oauth_provider_id: oauth_provider.id, user_id: user.id)
+
+    user
   end
 
   # Check the hosted domain required by the 'hd' URL parameter (Google). The 'hd' URL parameter is only a hint for the
@@ -399,7 +413,7 @@ class RedmineOauthController < AccountController
       uid = RedmineOauthController.get_uid(info, oauth_provider)
     end
     # Find the user
-    user = restricted_user || find_oauth_user(email, login, uid, oauth_provider)
+    user = restricted_user || RedmineOauthController.find_oauth_user(email, login, uid, oauth_provider)
     RedmineOauthController.link_identity(user, uid, oauth_provider) if user && !restricted_user
     if user # Existing user
       if user.registered? # Registered
@@ -479,17 +493,6 @@ class RedmineOauthController < AccountController
 
     user = User.find(user.id)
     Rails.logger.error(user.errors.full_messages.to_sentence) unless user.update(admin: @admin)
-  end
-
-  def find_oauth_user(email, login, uid, oauth_provider)
-    case oauth_provider.identify_user_by
-    when 'login'
-      User.where('LOWER(login) = ?', login.downcase).first
-    when 'uid'
-      RedmineOauthController.find_user_by_uid uid, email, oauth_provider
-    else
-      User.joins(:email_addresses).where('LOWER(email_addresses.address) = ?', email.downcase).first
-    end
   end
 
   def verify_csrf_token

@@ -183,6 +183,9 @@ class RedmineOauthControllerTest < RedmineOAuth::Test::IntegrationTest
   def test_find_user_by_uid_auto_link
     @keylock_provider.auto_link_user = true
     assert_equal @jsmith, RedmineOauthController.find_user_by_uid('uid-1', 'JSmith@somenet.foo', @keylock_provider)
+    # Unicode problem
+    @jsmith.email_addresses << EmailAddress.new(address: 'mike@example.com')
+    assert_not RedmineOauthController.find_user_by_uid('uid-1', "mi\u212Ae@example.com", @keylock_provider)
     @keylock_provider.auto_link_user = false
     assert_nil RedmineOauthController.find_user_by_uid('uid-1', 'jsmith@somenet.foo', @keylock_provider)
   end
@@ -223,6 +226,17 @@ class RedmineOauthControllerTest < RedmineOAuth::Test::IntegrationTest
     OauthIdentity.create! oauth_provider: @keylock_provider, user: @jsmith, uid: 'uid-1'
     assert RedmineOauthController.user_matches?(@jsmith, nil, { 'sub' => 'uid-1' }, @keylock_provider)
     assert_not RedmineOauthController.user_matches?(@jsmith, nil, { 'sub' => 'uid-2' }, @keylock_provider)
+    # Unicode problem
+    @keylock_provider.identify_user_by = nil
+    @jsmith.email_addresses << EmailAddress.new(address: 'mike@example.com')
+    assert_not RedmineOauthController.user_matches?(@jsmith, "mi\u212Ae@example.com", {}, @keylock_provider)
+  end
+
+  def test_oauth_user
+    assert_equal @jsmith, RedmineOauthController.find_oauth_user('JSmith@somenet.foo', nil, nil, @keylock_provider)
+    # Unicode problem
+    @jsmith.email_addresses << EmailAddress.new(address: 'mike@example.com')
+    assert_not RedmineOauthController.find_oauth_user("mi\u212Ae@example.com", nil, nil, @keylock_provider)
   end
 
   def test_validate_hosted_domain
