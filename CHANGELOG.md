@@ -1,11 +1,14 @@
 Changelog for Redmine OAuth
 ===========================
 
-4.2.6 *????-??-??*
+4.2.6 *2026-12-25*
 ------------------
 
     Custom role names
 
+* New: #164 - Open redirect warning in logs
+* Bug: #163 - Sudo mode re-authentication stores full form params in session, causing CookieOverflow
+* Bug: #162 - Re-authenticate OAuth users for sudo mode in AJAX requests
 * New: #160 - Custom login and admin role names, optional creation of missing groups
 
 4.2.5 *2026-11-27*
