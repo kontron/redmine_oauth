@@ -52,21 +52,29 @@ it:
   oauth_login: Login OAuth
   oauth_login_info: Consenti agli utenti di accedere automaticamente tramite il provider OAuth, saltando il modulo di accesso.
   oauth_custom_logout_endpoint_info: Endpoint di logout dell'applicazione.
-  oauth_validate_user_roles_info: "Chiave del token in cui sono presenti i ruoli dell'utente. Se impostata, il ruolo 'user'
-    consente l'accesso e il ruolo 'admin' concede i diritti di amministratore. Se il ruolo 'user' non è presente, l'accesso
-    viene negato. Se manca il ruolo 'admin', i diritti di amministratore vengono revocati. Es.: inserisci
-    'resource_access.redmine.roles' se il token è impostato così:
-    'resource_access': { 'redmine': { 'roles': ['user', 'admin'] } }"
+  oauth_validate_user_roles_info: "Chiave del token in cui sono presenti i ruoli dell'utente. Se impostata, i valori
+    elencati in 'Ruolo di accesso' consentono l'accesso e i valori elencati in 'Ruolo di amministratore' concedono i
+    diritti di amministratore (e anche l'accesso). Se nessuno di questi valori è presente, l'accesso viene negato. Se
+    mancano tutti i valori di amministratore, i diritti di amministratore vengono revocati."
   oauth_autologin: Accesso automatico con il provider OAuth
   oauth_version_info: Versione dell'endpoint
   oauth_enable_group_roles_info: |
-    Se abilitato, tutti i ruoli aggiuntivi oltre a quelli predefiniti (admin, user) vengono associati a un gruppo con lo
-    stesso nome. Ad esempio, se crei un gruppo chiamato 'developer' e il tuo utente ha un ruolo chiamato 'developer',
-    l'utente verrà aggiunto a quel gruppo.
-
+    Se abilitato, tutti i ruoli aggiuntivi oltre ai valori di accesso/amministratore configurati vengono associati a un
+    gruppo con lo stesso nome.
     Con questa opzione abilitata, gli utenti vengono rimossi da qualsiasi gruppo che non corrisponda ai loro ruoli: se
     aggiungi manualmente un utente al gruppo 'developer' ma l'utente non ha quel ruolo nel tuo identity provider,
     verrà rimosso dal gruppo.
+  oauth_create_missing_groups_info: |
+    Se abilitato insieme ai ruoli di gruppo, un gruppo mancante viene creato a partire dal valore decodificato del claim
+    e l'utente viene aggiunto al gruppo. Disattivato per impostazione predefinita.
+  oauth_group_exclude_list_info: |
+    Valori del claim che non devono essere creati come gruppi. Separati da virgola o a capo. Non ha effetto sui gruppi
+    già esistenti.
+  oauth_login_role_name_info: |
+    Valori del claim che consentono l'accesso. Separati da virgola o a capo. Vuoto = 'user'.
+  oauth_admin_role_name_info: |
+    Valori del claim che concedono i diritti di amministratore di Redmine (e l'accesso). Separati da virgola o a capo.
+    Vuoto = 'admin'.
   oauth_only_login: Accesso solo tramite OAuth
   oauth_only_login_info: |
     Se abilitato, gli utenti vengono reindirizzati direttamente al provider OAuth, saltando del tutto la pagina di accesso
@@ -86,6 +94,7 @@ it:
   oauth_imap_info: Abilita questo provider per IMAP
   oauth_url_parameters_info: "Parametri aggiuntivi per l'URL di autorizzazione, es.: 'hd=kontron.com&access_type=offline'"
   error_invalid_hosted_domain: Il dominio ospitato non è consentito.
+  error_oauth_role_value_too_long: Il valore del ruolo supera %{max} byte.
   field_url_parameters: Parametri URL
   field_oauth_name: Provider
   field_button_color: Pulsante di accesso
@@ -96,7 +105,11 @@ it:
   field_custom_firstname_field: Campo nome del provider
   field_custom_lasttname_field: Campo cognome del provider
   field_validate_user_roles: Convalida i ruoli utente
+  field_login_role_name: Ruolo di accesso
+  field_admin_role_name: Ruolo di amministratore
   field_enable_group_roles: Abilita i ruoli di gruppo
+  field_create_missing_groups: Crea i gruppi mancanti
+  field_group_exclude_list: Non creare i gruppi
   field_identify_user_by: Identifica l'utente tramite
   field_imap: IMAP
   field_custom_auth_endpoint: Endpoint OAuth

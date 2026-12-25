@@ -120,6 +120,24 @@ For example, using placeholder values:
 OauthProvider.find(42).oauth_identities.create!(user: User.find(123), uid: 'verified-provider-subject')
 ```
 
+#### User roles and groups
+
+With _Validate user roles_ set to a key in the token (e.g. `resource_access.redmine.roles` for
+`'resource_access': { 'redmine': { 'roles': ['user', 'admin'] } }`), access is controlled by the roles found there.
+
+* **Login role name** - Values granting access to Redmine. Empty means `user`.
+* **Admin role name** - Values granting the administrator rights (and access). Empty means `admin`. If none of the
+  admin values is present, the administrator rights are revoked on the next login.
+* **Enable group roles** - The other roles are mapped to Redmine groups of the same name; the user is removed from
+  groups not listed in their roles. The login and admin values are never treated as groups.
+* **Create missing groups** - Off by default. A group that does not exist in Redmine is created on login.
+* **Do not create groups** - Values never created as groups. An existing group of such a name is still assigned.
+
+The lists are comma or newline separated. Values in the lists and in the token are percent-decoded (`%2C` is a comma,
+`%20` a space), `+` is kept as it is (e.g. `urn:example:group:a+b`). Roles and group names are compared stripped of
+leading and trailing spaces and case-insensitively, as Redmine compares group names. Values longer than 255
+characters are not created as groups; a value in the lists may have at most 1024 bytes.
+
 #### Security considerations
 
 * **Email** - Identifying (or linking) users by email is only as safe as the provider's email verification. 
@@ -134,10 +152,10 @@ OauthProvider.find(42).oauth_identities.create!(user: User.find(123), uid: 'veri
 * **Login** - Usernames can often be changed by their owners (GitLab `username`, Keycloak/Okta 
   `preferred_username`). A user who renames their account to the login of another Redmine user gets access to 
   that account. Do not identify users by login unless the provider prevents such changes.
-* **Roles** - If _Validate user roles_ is set, the `admin` role in the token makes the user a Redmine administrator 
-  and its absence revokes the administrator rights on the next login. Groups are synchronized with the other roles. 
-  Make sure the key points to a claim managed by the provider's administrators, not by the users. Roles are applied 
-  to active accounts only.
+* **Roles** - If _Validate user roles_ is set, the admin role (`admin` by default) in the token makes the user a
+  Redmine administrator and its absence revokes the administrator rights on the next login. Groups are synchronized
+  with the other roles. Make sure the key points to a claim managed by the provider's administrators, not by the
+  users. Roles are applied to active accounts only.
 * **Hosted domain (Google)** - With `hd=example.com` in _URL parameters_, only accounts of that Google Workspace 
   domain can log in (`hd=*` allows any Workspace domain); personal accounts are rejected.
 * **Sudo mode** - If Redmine's sudo mode is enabled, OAuth users re-authenticate with their provider. The provider 

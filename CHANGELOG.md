@@ -4,6 +4,10 @@ Changelog for Redmine OAuth
 4.2.6 *????-??-??*
 ------------------
 
+    Custom role names
+
+* New: #160 - Custom login and admin role names, optional creation of missing groups
+
 4.2.5 *2026-11-27*
 ------------------
 
