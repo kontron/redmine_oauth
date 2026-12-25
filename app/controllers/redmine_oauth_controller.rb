@@ -65,7 +65,7 @@ class RedmineOauthController < AccountController
           code_challenge_method: 'S256',
           max_age: params[:reauth] ? 0 : nil
         }.compact
-      )
+      ), allow_other_host: true
     when 'GitHub'
       redirect_to RedmineOauth::OauthClient.client(oauth_provider).auth_code.authorize_url(
         {
@@ -76,7 +76,7 @@ class RedmineOauthController < AccountController
           code_challenge_method: 'S256',
           max_age: params[:reauth] ? 0 : nil
         }.compact
-      )
+      ), allow_other_host: true
     when 'GitLab'
       url = RedmineOauth::OauthClient.client(oauth_provider).auth_code.authorize_url(
         {
@@ -89,7 +89,7 @@ class RedmineOauthController < AccountController
         }.compact
       )
       url << "&#{oauth_provider.url_parameters}" if oauth_provider.url_parameters.present?
-      redirect_to url
+      redirect_to url, allow_other_host: true
     when 'Google'
       url = RedmineOauth::OauthClient.client(oauth_provider).auth_code.authorize_url(
         {
@@ -102,7 +102,7 @@ class RedmineOauthController < AccountController
         }.compact
       )
       url << "&#{oauth_provider.url_parameters}" if oauth_provider.url_parameters.present?
-      redirect_to url
+      redirect_to url, allow_other_host: true
     when 'Keycloak'
       redirect_to RedmineOauth::OauthClient.client(oauth_provider).auth_code.authorize_url(
         {
@@ -113,7 +113,7 @@ class RedmineOauthController < AccountController
           code_challenge_method: 'S256',
           max_age: params[:reauth] ? 0 : nil
         }.compact
-      )
+      ), allow_other_host: true
     when 'Okta'
       redirect_to RedmineOauth::OauthClient.client(oauth_provider).auth_code.authorize_url(
         {
@@ -124,7 +124,7 @@ class RedmineOauthController < AccountController
           code_challenge_method: 'S256',
           max_age: params[:reauth] ? 0 : nil
         }.compact
-      )
+      ), allow_other_host: true
     when 'Custom'
       redirect_to RedmineOauth::OauthClient.client(oauth_provider).auth_code.authorize_url(
         {
@@ -135,7 +135,7 @@ class RedmineOauthController < AccountController
           code_challenge_method: 'S256',
           max_age: params[:reauth] ? 0 : nil
         }.compact
-      )
+      ), allow_other_host: true
     else
       flash['error'] = l(:oauth_invalid_provider)
       redirect_to signin_path

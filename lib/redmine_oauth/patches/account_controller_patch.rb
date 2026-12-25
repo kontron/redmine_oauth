@@ -69,10 +69,10 @@ module RedmineOauth
           logout_user
           id = oauth_provider.client_id
           query = URI.encode_www_form(post_logout_redirect_uri: url)
-          redirect_to "#{site}/#{ERB::Util.url_encode(id)}/oauth2/logout?#{query}"
+          redirect_to "#{site}/#{ERB::Util.url_encode(id)}/oauth2/logout?#{query}", allow_other_host: true
         when 'Custom'
           logout_user
-          redirect_to oauth_provider.custom_logout_endpoint
+          redirect_to oauth_provider.custom_logout_endpoint, allow_other_host: true
         when 'GitLab', 'Google'
           Rails.logger.info "#{oauth_provider.oauth_name} logout not implement"
           super
@@ -85,13 +85,14 @@ module RedmineOauth
           query = URI.encode_www_form(
             { client_id: client_id, post_logout_redirect_uri: url, id_token_hint: id_token.presence }.compact
           )
-          redirect_to "#{site}/realms/#{ERB::Util.url_encode(tenant_id)}/protocol/openid-connect/logout?#{query}"
+          redirect_to "#{site}/realms/#{ERB::Util.url_encode(tenant_id)}/protocol/openid-connect/logout?#{query}",
+                      allow_other_host: true
         when 'Okta'
           logout_user
           id_token = session[:oauth_id_token]
           session.delete :oauth_id_token
           query = URI.encode_www_form(id_token_hint: id_token, post_logout_redirect_uri: url)
-          redirect_to "#{site}/oauth2/v1/logout?#{query}"
+          redirect_to "#{site}/oauth2/v1/logout?#{query}", allow_other_host: true
         else
           super
         end
