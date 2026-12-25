@@ -127,8 +127,26 @@
         <em class="info"><%= l(:oauth_validate_user_roles_info) %></em>
       </p>
       <p>
+        <%= f.text_area :login_role_name, value: @oauth_provider.login_role_name, rows: 3, cols: 80,
+                        placeholder: 'user' %>
+        <em class="info"><%= l(:oauth_login_role_name_info) %></em>
+      </p>
+      <p>
+        <%= f.text_area :admin_role_name, value: @oauth_provider.admin_role_name, rows: 3, cols: 80,
+                        placeholder: 'admin' %>
+        <em class="info"><%= l(:oauth_admin_role_name_info) %></em>
+      </p>
+      <p>
         <%= f.check_box :enable_group_roles %>
         <em class="info"><%= l(:oauth_enable_group_roles_info) %></em>
+      </p>
+      <p>
+        <%= f.check_box :create_missing_groups %>
+        <em class="info"><%= l(:oauth_create_missing_groups_info) %></em>
+      </p>
+      <p>
+        <%= f.text_area :group_exclude_list, value: @oauth_provider.group_exclude_list, rows: 3, cols: 80 %>
+        <em class="info"><%= l(:oauth_group_exclude_list_info) %></em>
       </p>
       <p>
         <%= f.select :identify_user_by,

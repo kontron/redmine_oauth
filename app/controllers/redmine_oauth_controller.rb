@@ -173,19 +173,15 @@ class RedmineOauthController < AccountController
     non_default_roles = []
     key = oauth_provider.validate_user_roles
     if key.present? && (!sudo_reauthentication || restricted_user)
-      roles = if (h = user_info.select { |k, _v| k =~ /\A#{Regexp.escape(key)}(\.(\d+))?\z/ })
-                h.values
-              else
-                []
-              end
-      @admin = roles.include?('admin')
-      if roles.blank? || (roles.exclude?('user') && !@admin)
+      roles = oauth_provider.extract_roles(user_info)
+      @admin = oauth_provider.role_grants_admin?(roles)
+      unless oauth_provider.role_grants_login?(roles)
         Rails.logger.info 'Authentication failed due to a missing role in the token'
         params[:username] = restricted_user ? restricted_user.login : email
         invalid_credentials
         raise StandardError, l(:notice_account_invalid_credentials)
       end
-      non_default_roles = roles - %w[admin user]
+      non_default_roles = oauth_provider.group_role_names(roles)
     end
 
     # Re-authentication for the sudo mode, the identity must belong to the current user
@@ -485,13 +481,12 @@ class RedmineOauthController < AccountController
     return unless user.persisted? && user.active?
 
     if oauth_provider.enable_group_roles?
-      desired_groups = Group.where(lastname: role_names)
-      user.group_ids = desired_groups.ids
+      desired_groups = oauth_provider.sync_groups(role_names)
+      user.group_ids = desired_groups.map(&:id)
     end
 
     return if @admin.nil?
 
-    user = User.find(user.id)
     Rails.logger.error(user.errors.full_messages.to_sentence) unless user.update(admin: @admin)
   end
 
