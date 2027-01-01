@@ -118,6 +118,23 @@ class OauthProvidersControllerTest < RedmineOAuth::Test::IntegrationTest
     assert_select '#errorExplanation', { text: 'Custom name has already been taken' }
   end
 
+  def test_azure_version
+    post '/login', params: { username: 'admin', password: 'admin' }
+    version = '#oauth_provider_oauth_version option[selected]'
+    get '/oauth_providers/new'
+    assert_select version, { text: 'v2.0' }
+
+    @keylock_provider.oauth_name = 'Azure AD'
+    { nil => nil, '' => 'v1.0', 'v2.0' => 'v2.0' }.each do |value, text|
+      @keylock_provider.oauth_version = value
+      @keylock_provider.save!
+      get "/oauth_providers/#{@keylock_provider.id}/edit"
+      # Nothing selected => the first option, v1.0
+      text ? assert_select(version, { text: text }) : assert_select(version, 0)
+      assert_select '#oauth_provider_oauth_version option:first-child', { text: 'v1.0' }
+    end
+  end
+
   def test_edit
     post '/login', params: { username: 'admin', password: 'admin' }
     get "/oauth_providers/#{@keylock_provider.id}/edit"

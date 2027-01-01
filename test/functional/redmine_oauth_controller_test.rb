@@ -42,6 +42,16 @@ class RedmineOauthControllerTest < RedmineOAuth::Test::IntegrationTest
     assert_redirected_to(%r{^https://example\.com/sso/realms/redmine/protocol/})
   end
 
+  def test_oauth_url_for_azure
+    { nil => '', '' => '', 'v2.0' => 'v2.0/' }.each do |version, path|
+      @keylock_provider.update! oauth_name: 'Azure AD', oauth_version: version
+      get "/oauth?oauth_provider=#{@keylock_provider.id}"
+      assert_redirected_to(%r{^https://example\.com/redmine/oauth2/#{path}authorize\?})
+      client = RedmineOauth::OauthClient.client(@keylock_provider)
+      assert_equal "https://example.com/redmine/oauth2/#{path}token", client.token_url
+    end
+  end
+
   def test_oauth_keeps_transient_state_out_of_session
     get "/oauth?oauth_provider=#{@keylock_provider.id}&back_url=/my/account"
 
