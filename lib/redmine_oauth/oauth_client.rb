@@ -24,7 +24,8 @@ module RedmineOauth
       def client(oauth_provider)
         case oauth_provider.oauth_name
         when 'Azure AD'
-          url = "#{oauth_provider.oauth_version}/"
+          # No version in the URL => v1.0
+          url = oauth_provider.oauth_version.present? ? "#{oauth_provider.oauth_version}/" : ''
           OAuth2::Client.new(
             oauth_provider.client_id,
             Redmine::Ciphering.decrypt_text(oauth_provider.client_secret),

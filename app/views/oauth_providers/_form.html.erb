@@ -82,7 +82,8 @@
         <p id="oauth_option_version" style="display: none">
       <% end %>
       <%= f.select :oauth_version,
-                   options_for_select([['v1.0', ''], %w[v2.0 v2.0]], @oauth_provider.oauth_version.presence || 'v2.0'),
+                   options_for_select([['v1.0', ''], %w[v2.0 v2.0]],
+                                      @oauth_provider.oauth_version || ('v2.0' if @oauth_provider.new_record?)),
                    label: l(:field_version), title: l(:oauth_version_info) %>
       </p>
       <p>
